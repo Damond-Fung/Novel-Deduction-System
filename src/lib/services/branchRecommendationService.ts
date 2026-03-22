@@ -130,7 +130,7 @@ class BranchRecommendationService {
       const char = await Character.findById(charState.characterId);
       if (!char) continue;
 
-      const arcResult = await glmService.generateCharacterArc({
+      const arcResult = await aiService.generateCharacterArc({
         characterName: char.name,
         characterDescription: char.description,
         currentPlotPoint: currentNode.content

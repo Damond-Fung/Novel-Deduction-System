@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { Story, StoryNode, Character } from '@/lib/models';
-import { glmService } from './glmService';
+import { aiService } from './glmService';
 import { branchRecommendationService } from './branchRecommendationService';
 
 interface StoryProgress {
@@ -88,7 +88,7 @@ class StoryEvolutionService {
       branchType = choice.branchType as any || 'main';
     } else {
       const characterStates = Array.from(progress.characterStates.values());
-      const branchResult = await glmService.generateStoryBranches({
+      const branchResult = await aiService.generateStoryBranches({
         currentContent: currentNode.content,
         storyContext: story.description,
         characterStates: characterStates.map(c => `${c.name}: ${c.currentEmotion}`),

@@ -1,48 +1,83 @@
 import OpenAI from 'openai';
 
-const GLM_API_KEY = process.env.GLM_API_KEY || '';
-const GLM_API_BASE = process.env.GLM_API_BASE || 'https://open.bigmodel.cn/api/paas/v4';
+type AIModel = 'glm' | 'doubao';
 
-interface GLMMessage {
+interface AIMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
 }
 
 interface GenerateStoryOptions {
   prompt: string;
-  context?: GLMMessage[];
+  context?: AIMessage[];
   maxTokens?: number;
   temperature?: number;
 }
 
-class GLMService {
-  private client: OpenAI;
+interface ModelConfig {
+  apiKey: string;
+  baseURL: string;
+  model: string;
+}
+
+class AIService {
+  private glmConfig: ModelConfig;
+  private doubaoConfig: ModelConfig;
+  private currentModel: AIModel;
 
   constructor() {
-    this.client = new OpenAI({
-      apiKey: GLM_API_KEY,
-      baseURL: GLM_API_BASE,
+    this.glmConfig = {
+      apiKey: process.env.GLM_API_KEY || '',
+      baseURL: process.env.GLM_API_BASE || 'https://open.bigmodel.cn/api/paas/v4',
+      model: process.env.GLM_MODEL || 'glm-4',
+    };
+
+    this.doubaoConfig = {
+      apiKey: process.env.DOUBAO_API_KEY || '',
+      baseURL: process.env.DOUBAO_API_BASE || 'https://ark.cn-beijing.volces.com/api/v3',
+      model: process.env.DOUBAO_MODEL || 'doubao-seed',
+    };
+
+    this.currentModel = (process.env.AI_MODEL as AIModel) || 'glm';
+  }
+
+  private getClient(): OpenAI {
+    const config = this.currentModel === 'doubao' ? this.doubaoConfig : this.glmConfig;
+    return new OpenAI({
+      apiKey: config.apiKey,
+      baseURL: config.baseURL,
     });
+  }
+
+  private getModel(): string {
+    return this.currentModel === 'doubao' ? this.doubaoConfig.model : this.glmConfig.model;
+  }
+
+  setModel(model: AIModel) {
+    this.currentModel = model;
+  }
+
+  getCurrentModel(): AIModel {
+    return this.currentModel;
   }
 
   async generateStoryContent(options: GenerateStoryOptions): Promise<string> {
     const { prompt, context = [], maxTokens = 2048, temperature = 0.7 } = options;
 
-    const messages: GLMMessage[] = [
-      {
-        role: 'system',
-        content: '你是一个专业的小说作家，擅长创作富有吸引力的故事内容。'
-      },
+    const systemPrompt = this.currentModel === 'doubao'
+      ? '你是一个专业的小说作家，擅长创作富有吸引力的故事内容。'
+      : '你是一个专业的小说作家，擅长创作富有吸引力的故事内容。';
+
+    const messages: AIMessage[] = [
+      { role: 'system', content: systemPrompt },
       ...context,
-      {
-        role: 'user',
-        content: prompt
-      }
+      { role: 'user', content: prompt }
     ];
 
     try {
-      const completion = await this.client.chat.completions.create({
-        model: 'glm-4',
+      const client = this.getClient();
+      const completion = await client.chat.completions.create({
+        model: this.getModel(),
         messages: messages as any,
         max_tokens: maxTokens,
         temperature,
@@ -50,7 +85,7 @@ class GLMService {
 
       return completion.choices[0]?.message?.content || '';
     } catch (error) {
-      console.error('GLM API error:', error);
+      console.error(`${this.currentModel.toUpperCase()} API error:`, error);
       throw error;
     }
   }
@@ -78,7 +113,7 @@ ${currentContent}
 ${storyContext}
 
 人物状态：
-${characterStates.join(', ')')}
+${characterStates.join(', ')}
 
 请以JSON格式返回分支建议，格式如下：
 {
@@ -152,4 +187,5 @@ ${currentPlotPoint}
   }
 }
 
-export const glmService = new GLMService();
+export const aiService = new AIService();
+export { AIService };
