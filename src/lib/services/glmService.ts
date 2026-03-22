@@ -1,0 +1,155 @@
+import OpenAI from 'openai';
+
+const GLM_API_KEY = process.env.GLM_API_KEY || '';
+const GLM_API_BASE = process.env.GLM_API_BASE || 'https://open.bigmodel.cn/api/paas/v4';
+
+interface GLMMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+interface GenerateStoryOptions {
+  prompt: string;
+  context?: GLMMessage[];
+  maxTokens?: number;
+  temperature?: number;
+}
+
+class GLMService {
+  private client: OpenAI;
+
+  constructor() {
+    this.client = new OpenAI({
+      apiKey: GLM_API_KEY,
+      baseURL: GLM_API_BASE,
+    });
+  }
+
+  async generateStoryContent(options: GenerateStoryOptions): Promise<string> {
+    const { prompt, context = [], maxTokens = 2048, temperature = 0.7 } = options;
+
+    const messages: GLMMessage[] = [
+      {
+        role: 'system',
+        content: '你是一个专业的小说作家，擅长创作富有吸引力的故事内容。'
+      },
+      ...context,
+      {
+        role: 'user',
+        content: prompt
+      }
+    ];
+
+    try {
+      const completion = await this.client.chat.completions.create({
+        model: 'glm-4',
+        messages: messages as any,
+        max_tokens: maxTokens,
+        temperature,
+      });
+
+      return completion.choices[0]?.message?.content || '';
+    } catch (error) {
+      console.error('GLM API error:', error);
+      throw error;
+    }
+  }
+
+  async generateStoryBranches(options: {
+    currentContent: string;
+    storyContext: string;
+    characterStates: string[];
+    branchCount?: number;
+  }): Promise<{
+    branches: Array<{
+      description: string;
+      branchType: 'main' | 'character_arc' | 'sub_story';
+      reason: string;
+    }>;
+  }> {
+    const { currentContent, storyContext, characterStates, branchCount = 3 } = options;
+
+    const prompt = `根据以下故事内容，生成${branchCount}个可能的剧情分支：
+
+当前故事内容：
+${currentContent}
+
+故事背景：
+${storyContext}
+
+人物状态：
+${characterStates.join(', ')')}
+
+请以JSON格式返回分支建议，格式如下：
+{
+  "branches": [
+    {
+      "description": "分支描述",
+      "branchType": "main/character_arc/sub_story",
+      "reason": "选择这个分支的原因"
+    }
+  ]
+}`;
+
+    const result = await this.generateStoryContent({ prompt, maxTokens: 1500 });
+
+    try {
+      const jsonMatch = result.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        return JSON.parse(jsonMatch[0]);
+      }
+    } catch (e) {
+      console.error('Parse error:', e);
+    }
+
+    return { branches: [] };
+  }
+
+  async generateCharacterArc(options: {
+    characterName: string;
+    characterDescription: string;
+    currentPlotPoint: string;
+  }): Promise<{
+    arcPoints: Array<{
+      event: string;
+      emotionalChange: string;
+      nextMotivation: string;
+    }>;
+  }> {
+    const { characterName, characterDescription, currentPlotPoint } = options;
+
+    const prompt = `为角色 "${characterName}" 设计角色弧线：
+
+角色设定：
+${characterDescription}
+
+当前剧情点：
+${currentPlotPoint}
+
+请设计角色的情感变化和发展方向，以JSON格式返回：
+{
+  "arcPoints": [
+    {
+      "event": "事件描述",
+      "emotionalChange": "情感变化",
+      "nextMotivation": "下一步动机"
+    }
+  ]
+}`;
+
+    const result = await this.generateStoryContent({ prompt, maxTokens: 1200 });
+
+    try {
+      const jsonMatch = result.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        return JSON.parse(jsonMatch[0]);
+      }
+    } catch (e) {
+      console.error('Parse error:', e);
+    }
+
+    return { arcPoints: [] };
+  }
+}
+
+export const glmService = new GLMService();
